@@ -1,0 +1,1059 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core identity and validation primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAuthenticatedPatient() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        request.auth.token.firebase.sign_in_provider == 'password'
+      );
+    }
+
+    function isBootstrappedAdmin() {
+      return isEmailVerified() &&
+        request.auth.token.email == 'rr08312008@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isEmailVerified() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.isActive == true
+      );
+    }
+
+    function isOwner(userId) {
+      return isAuthenticatedPatient() && request.auth.uid == userId;
+    }
+
+    function isAccountActive(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) &&
+        (!('accountStatus' in get(/databases/$(database)/documents/users/$(userId)).data) ||
+         get(/databases/$(database)/documents/users/$(userId)).data.accountStatus == 'active');
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShortId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCity(city) {
+      return isValidShortId(city);
+    }
+
+    function isValidLanguage(lang) {
+      return lang is string && (lang == 'en' || lang == 'ur');
+    }
+
+    function isValidAdminRecord(data, adminUid) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'role',
+          'grantedBy',
+          'isActive',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'role',
+          'grantedBy',
+          'isActive',
+          'createdAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == adminUid &&
+        data.email is string &&
+        data.email.size() >= 3 &&
+        data.email.size() <= 120 &&
+        data.displayName is string &&
+        data.displayName.size() >= 1 &&
+        data.displayName.size() <= 100 &&
+        data.role is string &&
+        data.role == 'admin' &&
+        data.grantedBy is string &&
+        data.grantedBy.size() >= 1 &&
+        data.grantedBy.size() <= 128 &&
+        data.isActive is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'preferredCity',
+          'preferredLanguage',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'phone',
+          'preferredCity',
+          'preferredLanguage',
+          'role',
+          'accountStatus',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.displayName is string &&
+        data.displayName.size() >= 1 &&
+        data.displayName.size() <= 100 &&
+        isValidCity(data.preferredCity) &&
+        isValidLanguage(data.preferredLanguage) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 32)) &&
+        (!('role' in data) || (data.role is string && (data.role == 'patient' || data.role == 'doctor'))) &&
+        (!('accountStatus' in data) || (data.accountStatus is string && (data.accountStatus == 'active' || data.accountStatus == 'deactivated'))) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDoctorApplication(data) {
+      return data.keys().hasAll([
+          'applicantUid',
+          'fullName',
+          'phone',
+          'email',
+          'cityId',
+          'specialtyId',
+          'qualifications',
+          'university',
+          'graduationYear',
+          'experience',
+          'pmdcNumber',
+          'submittedDocuments',
+          'status',
+          'credentialsReviewed',
+          'rejectionReason',
+          'reviewedBy',
+          'reviewedAtIso',
+          'publishedDoctorId',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'applicantUid',
+          'fullName',
+          'phone',
+          'email',
+          'cityId',
+          'specialtyId',
+          'qualifications',
+          'university',
+          'graduationYear',
+          'experience',
+          'pmdcNumber',
+          'submittedDocuments',
+          'status',
+          'credentialsReviewed',
+          'rejectionReason',
+          'reviewedBy',
+          'reviewedAtIso',
+          'publishedDoctorId',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.applicantUid) &&
+        data.fullName is string &&
+        data.fullName.size() >= 3 &&
+        data.fullName.size() <= 120 &&
+        data.phone is string &&
+        data.phone.size() >= 7 &&
+        data.phone.size() <= 32 &&
+        data.email is string &&
+        data.email.size() >= 3 &&
+        data.email.size() <= 120 &&
+        isValidShortId(data.cityId) &&
+        isValidShortId(data.specialtyId) &&
+        data.qualifications is string &&
+        data.qualifications.size() >= 2 &&
+        data.qualifications.size() <= 160 &&
+        data.university is string &&
+        data.university.size() >= 2 &&
+        data.university.size() <= 160 &&
+        data.graduationYear is number &&
+        data.graduationYear >= 1950 &&
+        data.graduationYear <= 2035 &&
+        data.experience is string &&
+        data.experience.size() >= 1 &&
+        data.experience.size() <= 80 &&
+        data.pmdcNumber is string &&
+        data.pmdcNumber.size() >= 4 &&
+        data.pmdcNumber.size() <= 64 &&
+        data.submittedDocuments is list &&
+        data.submittedDocuments.size() >= 1 &&
+        data.submittedDocuments.size() <= 5 &&
+        data.submittedDocuments[0] is map &&
+        data.status is string &&
+        (data.status == 'PENDING' || data.status == 'APPROVED' || data.status == 'REJECTED') &&
+        data.credentialsReviewed is bool &&
+        data.rejectionReason is string &&
+        data.rejectionReason.size() <= 300 &&
+        data.reviewedBy is string &&
+        data.reviewedBy.size() <= 128 &&
+        data.reviewedAtIso is string &&
+        data.reviewedAtIso.size() <= 40 &&
+        data.publishedDoctorId is string &&
+        data.publishedDoctorId.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDoctorProfile(data, doctorId) {
+      return data.keys().hasAll([
+          'id',
+          'applicationId',
+          'ownerUid',
+          'nameEn',
+          'nameUr',
+          'specialtyId',
+          'cityId',
+          'qualifications',
+          'experience',
+          'languagesEn',
+          'languagesUr',
+          'availabilityEn',
+          'availabilityUr',
+          'bioEn',
+          'bioUr',
+          'consultationFeePkr',
+          'isActive',
+          'isVerifiedByAdmin',
+          'isDemo',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'applicationId',
+          'ownerUid',
+          'nameEn',
+          'nameUr',
+          'specialtyId',
+          'cityId',
+          'qualifications',
+          'experience',
+          'languagesEn',
+          'languagesUr',
+          'availabilityEn',
+          'availabilityUr',
+          'bioEn',
+          'bioUr',
+          'consultationFeePkr',
+          'isActive',
+          'isVerifiedByAdmin',
+          'isDemo',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidShortId(data.id) &&
+        data.id == doctorId &&
+        data.applicationId is string &&
+        data.applicationId.size() <= 128 &&
+        data.ownerUid is string &&
+        data.ownerUid.size() <= 128 &&
+        data.nameEn is string &&
+        data.nameEn.size() >= 2 &&
+        data.nameEn.size() <= 120 &&
+        data.nameUr is string &&
+        data.nameUr.size() >= 2 &&
+        data.nameUr.size() <= 120 &&
+        isValidShortId(data.specialtyId) &&
+        isValidShortId(data.cityId) &&
+        data.qualifications is string &&
+        data.qualifications.size() >= 2 &&
+        data.qualifications.size() <= 160 &&
+        data.experience is string &&
+        data.experience.size() >= 1 &&
+        data.experience.size() <= 80 &&
+        data.languagesEn is list &&
+        data.languagesEn.size() >= 1 &&
+        data.languagesEn.size() <= 6 &&
+        data.languagesEn[0] is string &&
+        data.languagesUr is list &&
+        data.languagesUr.size() >= 1 &&
+        data.languagesUr.size() <= 6 &&
+        data.languagesUr[0] is string &&
+        data.availabilityEn is string &&
+        data.availabilityEn.size() >= 2 &&
+        data.availabilityEn.size() <= 120 &&
+        data.availabilityUr is string &&
+        data.availabilityUr.size() >= 2 &&
+        data.availabilityUr.size() <= 120 &&
+        data.bioEn is string &&
+        data.bioEn.size() >= 2 &&
+        data.bioEn.size() <= 400 &&
+        data.bioUr is string &&
+        data.bioUr.size() >= 2 &&
+        data.bioUr.size() <= 400 &&
+        data.consultationFeePkr is number &&
+        data.consultationFeePkr >= 0 &&
+        data.consultationFeePkr <= 50000 &&
+        data.isActive is bool &&
+        data.isVerifiedByAdmin is bool &&
+        data.isDemo is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAppointment(data) {
+      return data.keys().hasAll([
+          'patientId',
+          'doctorId',
+          'doctorNameEn',
+          'doctorNameUr',
+          'specialtyId',
+          'city',
+          'preferredDate',
+          'preferredSlot',
+          'consultationFeePkr',
+          'status',
+          'isDemoProfile',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'patientId',
+          'patientName',
+          'patientContact',
+          'doctorId',
+          'doctorUid',
+          'doctorNameEn',
+          'doctorNameUr',
+          'specialtyId',
+          'city',
+          'preferredDate',
+          'preferredSlot',
+          'scheduledStartIso',
+          'scheduledEndIso',
+          'confirmationStatus',
+          'consultationRoomId',
+          'consultationFeePkr',
+          'status',
+          'isDemoProfile',
+          'notes',
+          'adminResolutionNote',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.patientId) &&
+        (!('patientName' in data) || (data.patientName is string && data.patientName.size() <= 100)) &&
+        (!('patientContact' in data) || (data.patientContact is string && data.patientContact.size() <= 120)) &&
+        isValidShortId(data.doctorId) &&
+        (!('doctorUid' in data) || (data.doctorUid is string && data.doctorUid.size() <= 128)) &&
+        data.doctorNameEn is string &&
+        data.doctorNameEn.size() >= 2 &&
+        data.doctorNameEn.size() <= 120 &&
+        data.doctorNameUr is string &&
+        data.doctorNameUr.size() >= 2 &&
+        data.doctorNameUr.size() <= 120 &&
+        isValidShortId(data.specialtyId) &&
+        isValidCity(data.city) &&
+        data.preferredDate is string &&
+        data.preferredDate.size() >= 8 &&
+        data.preferredDate.size() <= 20 &&
+        data.preferredSlot is string &&
+        data.preferredSlot.size() >= 3 &&
+        data.preferredSlot.size() <= 80 &&
+        (!('scheduledStartIso' in data) || (data.scheduledStartIso is string && data.scheduledStartIso.size() <= 40)) &&
+        (!('scheduledEndIso' in data) || (data.scheduledEndIso is string && data.scheduledEndIso.size() <= 40)) &&
+        (!('confirmationStatus' in data) || (data.confirmationStatus is string && (data.confirmationStatus == 'confirmed' || data.confirmationStatus == 'pending'))) &&
+        (!('consultationRoomId' in data) || (data.consultationRoomId is string && data.consultationRoomId.size() <= 128)) &&
+        data.consultationFeePkr is number &&
+        data.consultationFeePkr >= 0 &&
+        data.consultationFeePkr <= 50000 &&
+        data.status is string &&
+        (data.status == 'upcoming' || data.status == 'completed' || data.status == 'cancelled' || data.status == 'missed') &&
+        data.isDemoProfile is bool &&
+        data.notes is string &&
+        data.notes.size() <= 240 &&
+        (!('adminResolutionNote' in data) || (data.adminResolutionNote is string && data.adminResolutionNote.size() <= 300)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidConsultationSession(data, appointmentId) {
+      return data.keys().hasAll([
+          'appointmentId',
+          'patientId',
+          'doctorUid',
+          'consultationRoomId',
+          'meetingStatus',
+          'patientJoined',
+          'doctorJoined',
+          'recordingEnabled',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'appointmentId',
+          'patientId',
+          'doctorUid',
+          'consultationRoomId',
+          'meetingStatus',
+          'patientJoined',
+          'doctorJoined',
+          'patientJoinedAtMs',
+          'doctorJoinedAtMs',
+          'endedAtMs',
+          'endedByUid',
+          'recordingEnabled',
+          'updatedAt'
+        ]) &&
+        isValidId(data.appointmentId) &&
+        data.appointmentId == appointmentId &&
+        isValidId(data.patientId) &&
+        isValidId(data.doctorUid) &&
+        isValidId(data.consultationRoomId) &&
+        data.meetingStatus is string &&
+        (
+          data.meetingStatus == 'not_started' ||
+          data.meetingStatus == 'waiting_for_doctor' ||
+          data.meetingStatus == 'waiting_for_patient' ||
+          data.meetingStatus == 'in_progress' ||
+          data.meetingStatus == 'ended'
+        ) &&
+        data.patientJoined is bool &&
+        data.doctorJoined is bool &&
+        (!('patientJoinedAtMs' in data) || data.patientJoinedAtMs is number) &&
+        (!('doctorJoinedAtMs' in data) || data.doctorJoinedAtMs is number) &&
+        (!('endedAtMs' in data) || data.endedAtMs is number) &&
+        (!('endedByUid' in data) || (data.endedByUid is string && data.endedByUid.size() <= 128)) &&
+        data.recordingEnabled is bool &&
+        data.recordingEnabled == false &&
+        data.updatedAt is timestamp;
+    }
+
+    function hasValidParentAppointment(appointmentId) {
+      return exists(/databases/$(database)/documents/appointments/$(appointmentId));
+    }
+
+    function parentAppointmentData(appointmentId) {
+      return get(/databases/$(database)/documents/appointments/$(appointmentId)).data;
+    }
+
+    function isValidSavedDoctor(data, userId, doctorId) {
+      return data.keys().hasAll([
+          'patientId',
+          'doctorId',
+          'doctorNameEn',
+          'doctorNameUr',
+          'specialtyId',
+          'city',
+          'consultationFeePkr',
+          'savedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'patientId',
+          'doctorId',
+          'doctorNameEn',
+          'doctorNameUr',
+          'specialtyId',
+          'city',
+          'consultationFeePkr',
+          'savedAt'
+        ]) &&
+        isValidId(data.patientId) &&
+        data.patientId == userId &&
+        data.patientId == request.auth.uid &&
+        isValidShortId(data.doctorId) &&
+        data.doctorId == doctorId &&
+        data.doctorNameEn is string &&
+        data.doctorNameEn.size() >= 2 &&
+        data.doctorNameEn.size() <= 120 &&
+        data.doctorNameUr is string &&
+        data.doctorNameUr.size() >= 2 &&
+        data.doctorNameUr.size() <= 120 &&
+        isValidShortId(data.specialtyId) &&
+        isValidCity(data.city) &&
+        data.consultationFeePkr is number &&
+        data.consultationFeePkr >= 0 &&
+        data.consultationFeePkr <= 50000 &&
+        data.savedAt is timestamp;
+    }
+
+    function isValidSpecialty(data, specialtyId) {
+      return data.keys().hasAll([
+          'id',
+          'nameEn',
+          'nameUr',
+          'focusEn',
+          'focusUr',
+          'category',
+          'isActive',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'nameEn',
+          'nameUr',
+          'focusEn',
+          'focusUr',
+          'category',
+          'isActive',
+          'updatedAt'
+        ]) &&
+        isValidShortId(data.id) &&
+        data.id == specialtyId &&
+        data.nameEn is string &&
+        data.nameEn.size() >= 2 &&
+        data.nameEn.size() <= 80 &&
+        data.nameUr is string &&
+        data.nameUr.size() >= 2 &&
+        data.nameUr.size() <= 80 &&
+        data.focusEn is string &&
+        data.focusEn.size() >= 2 &&
+        data.focusEn.size() <= 220 &&
+        data.focusUr is string &&
+        data.focusUr.size() >= 2 &&
+        data.focusUr.size() <= 220 &&
+        data.category is string &&
+        (data.category == 'primary' || data.category == 'medical' || data.category == 'surgical' || data.category == 'mental-sensory') &&
+        data.isActive is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCityRecord(data, cityId) {
+      return data.keys().hasAll(['id', 'nameEn', 'nameUr', 'province', 'isActive', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'nameEn', 'nameUr', 'province', 'isActive', 'updatedAt']) &&
+        isValidShortId(data.id) &&
+        data.id == cityId &&
+        data.nameEn is string &&
+        data.nameEn.size() >= 2 &&
+        data.nameEn.size() <= 80 &&
+        data.nameUr is string &&
+        data.nameUr.size() >= 2 &&
+        data.nameUr.size() <= 80 &&
+        data.province is string &&
+        data.province.size() >= 2 &&
+        data.province.size() <= 80 &&
+        data.isActive is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWebsiteSettings(data, settingId) {
+      return data.keys().hasAll([
+          'id',
+          'siteNameEn',
+          'siteNameUr',
+          'taglineEn',
+          'taglineUr',
+          'maintenanceBannerEnabled',
+          'maintenanceBannerEn',
+          'maintenanceBannerUr',
+          'supportPhoneRehan',
+          'supportPhoneHaider',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'siteNameEn',
+          'siteNameUr',
+          'taglineEn',
+          'taglineUr',
+          'maintenanceBannerEnabled',
+          'maintenanceBannerEn',
+          'maintenanceBannerUr',
+          'supportPhoneRehan',
+          'supportPhoneHaider',
+          'updatedAt'
+        ]) &&
+        isValidShortId(data.id) &&
+        data.id == settingId &&
+        data.siteNameEn is string &&
+        data.siteNameEn.size() >= 2 &&
+        data.siteNameEn.size() <= 100 &&
+        data.siteNameUr is string &&
+        data.siteNameUr.size() >= 2 &&
+        data.siteNameUr.size() <= 100 &&
+        data.taglineEn is string &&
+        data.taglineEn.size() >= 2 &&
+        data.taglineEn.size() <= 140 &&
+        data.taglineUr is string &&
+        data.taglineUr.size() >= 2 &&
+        data.taglineUr.size() <= 140 &&
+        data.maintenanceBannerEnabled is bool &&
+        data.maintenanceBannerEn is string &&
+        data.maintenanceBannerEn.size() <= 240 &&
+        data.maintenanceBannerUr is string &&
+        data.maintenanceBannerUr.size() <= 240 &&
+        data.supportPhoneRehan is string &&
+        data.supportPhoneRehan.size() >= 7 &&
+        data.supportPhoneRehan.size() <= 32 &&
+        data.supportPhoneHaider is string &&
+        data.supportPhoneHaider.size() >= 7 &&
+        data.supportPhoneHaider.size() <= 32 &&
+        data.updatedAt is timestamp;
+    }
+
+    function hasValidParentUser(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+    }
+
+    // Administrator Registry (Only admins can grant/revoke/list; verified user may check own doc)
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && ((isEmailVerified() && request.auth.uid == adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid) &&
+        isAdmin() &&
+        isValidAdminRecord(incoming(), adminUid) &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(adminUid) &&
+        isAdmin() &&
+        isValidAdminRecord(incoming(), adminUid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'displayName']);
+      allow delete: if isValidId(adminUid) && isBootstrappedAdmin();
+    }
+
+    // User / Patient Profile Documents
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == request.auth.uid &&
+        (!('role' in incoming()) || incoming().role == 'patient') &&
+        (!('accountStatus' in incoming()) || incoming().accountStatus == 'active') &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['accountStatus', 'role', 'updatedAt'])
+          ) ||
+          (
+            isOwner(userId) &&
+            (!('accountStatus' in existing()) || existing().accountStatus == 'active') &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'phone',
+              'preferredCity',
+              'preferredLanguage',
+              'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+
+      // Legacy Patient Appointments Subcollection
+      match /appointments/{appointmentId} {
+        allow get: if isValidId(userId) && isValidId(appointmentId) && (isOwner(userId) || isAdmin());
+        allow list: if (isOwner(userId) && existing().patientId == request.auth.uid) || isAdmin();
+        allow create: if isValidId(userId) &&
+          isValidId(appointmentId) &&
+          isOwner(userId) &&
+          isAccountActive(userId) &&
+          isValidAppointment(incoming()) &&
+          incoming().patientId == userId &&
+          incoming().patientId == request.auth.uid &&
+          incoming().status == 'upcoming' &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasValidParentUser(userId);
+        allow update: if isValidId(userId) &&
+          isValidId(appointmentId) &&
+          isValidAppointment(incoming()) &&
+          incoming().patientId == existing().patientId &&
+          incoming().doctorId == existing().doctorId &&
+          incoming().consultationFeePkr == existing().consultationFeePkr &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              isAccountActive(userId) &&
+              existing().status == 'upcoming' &&
+              hasValidParentUser(userId) &&
+              (
+                (
+                  (incoming().status == 'completed' || incoming().status == 'cancelled') &&
+                  incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                ) ||
+                (
+                  incoming().status == 'upcoming' &&
+                  incoming().diff(existing()).affectedKeys().hasOnly([
+                    'preferredDate',
+                    'preferredSlot',
+                    'notes',
+                    'updatedAt'
+                  ])
+                )
+              )
+            )
+          );
+        allow delete: if false;
+      }
+
+      // Patient Saved Doctor Profiles
+      match /savedDoctors/{doctorId} {
+        allow get: if isValidId(userId) && isValidShortId(doctorId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().patientId == request.auth.uid;
+        allow create: if isValidId(userId) &&
+          isValidShortId(doctorId) &&
+          isOwner(userId) &&
+          isAccountActive(userId) &&
+          isValidSavedDoctor(incoming(), userId, doctorId) &&
+          incoming().savedAt == request.time &&
+          hasValidParentUser(userId);
+        allow update: if false;
+        allow delete: if isValidId(userId) &&
+          isValidShortId(doctorId) &&
+          isOwner(userId) &&
+          hasValidParentUser(userId);
+      }
+    }
+
+    // Confidential Doctor Applications (PII + CNIC/Degree metadata protected)
+    match /doctorApplications/{applicationId} {
+      allow get: if isValidId(applicationId) && (
+        isAdmin() ||
+        (isAuthenticatedPatient() && existing().applicantUid == request.auth.uid)
+      );
+      allow list: if isAdmin() ||
+        (isAuthenticatedPatient() && existing().applicantUid == request.auth.uid);
+      allow create: if isValidId(applicationId) &&
+        isAuthenticatedPatient() &&
+        isAccountActive(request.auth.uid) &&
+        isValidDoctorApplication(incoming()) &&
+        incoming().applicantUid == request.auth.uid &&
+        incoming().status == 'PENDING' &&
+        incoming().credentialsReviewed == false &&
+        incoming().rejectionReason == '' &&
+        incoming().reviewedBy == '' &&
+        incoming().reviewedAtIso == '' &&
+        incoming().publishedDoctorId == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(applicationId) &&
+        isAdmin() &&
+        isValidDoctorApplication(incoming()) &&
+        incoming().applicantUid == existing().applicantUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            incoming().status == 'APPROVED' &&
+            incoming().credentialsReviewed == true &&
+            incoming().publishedDoctorId.size() >= 2 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'credentialsReviewed',
+              'rejectionReason',
+              'reviewedBy',
+              'reviewedAtIso',
+              'publishedDoctorId',
+              'updatedAt'
+            ])
+          ) ||
+          (
+            incoming().status == 'REJECTED' &&
+            incoming().rejectionReason.size() >= 3 &&
+            incoming().publishedDoctorId == '' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'credentialsReviewed',
+              'rejectionReason',
+              'reviewedBy',
+              'reviewedAtIso',
+              'publishedDoctorId',
+              'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Public Approved Doctor Profiles
+    match /doctors/{doctorId} {
+      allow get: if isValidShortId(doctorId) && (
+        existing().isActive == true ||
+        isAdmin() ||
+        (isAuthenticatedPatient() && existing().ownerUid == request.auth.uid)
+      );
+      allow list: if existing().isActive == true ||
+        isAdmin() ||
+        (isAuthenticatedPatient() && existing().ownerUid == request.auth.uid);
+      allow create: if isValidShortId(doctorId) &&
+        isAdmin() &&
+        isValidDoctorProfile(incoming(), doctorId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidShortId(doctorId) &&
+        isValidDoctorProfile(incoming(), doctorId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'nameEn',
+              'nameUr',
+              'specialtyId',
+              'cityId',
+              'qualifications',
+              'experience',
+              'availabilityEn',
+              'availabilityUr',
+              'bioEn',
+              'bioUr',
+              'consultationFeePkr',
+              'isActive',
+              'isVerifiedByAdmin',
+              'updatedAt'
+            ])
+          ) ||
+          (
+            isAuthenticatedPatient() &&
+            isAccountActive(request.auth.uid) &&
+            existing().ownerUid == request.auth.uid &&
+            incoming().consultationFeePkr == existing().consultationFeePkr &&
+            incoming().isActive == existing().isActive &&
+            incoming().isVerifiedByAdmin == existing().isVerifiedByAdmin &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'availabilityEn',
+              'availabilityUr',
+              'bioEn',
+              'bioUr',
+              'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Top-Level Appointments Collection (Patient, Assigned Doctor, and Admin)
+    match /appointments/{appointmentId} {
+      allow get: if isValidId(appointmentId) && (
+        isAdmin() ||
+        (isAuthenticatedPatient() && existing().patientId == request.auth.uid) ||
+        (isAuthenticatedPatient() && existing().doctorUid == request.auth.uid)
+      );
+      allow list: if isAdmin() ||
+        (isAuthenticatedPatient() && existing().patientId == request.auth.uid) ||
+        (isAuthenticatedPatient() && existing().doctorUid == request.auth.uid);
+      allow create: if isValidId(appointmentId) &&
+        isAuthenticatedPatient() &&
+        isAccountActive(request.auth.uid) &&
+        isValidAppointment(incoming()) &&
+        incoming().patientId == request.auth.uid &&
+        incoming().status == 'upcoming' &&
+        (!('confirmationStatus' in incoming()) || incoming().confirmationStatus == 'confirmed') &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(appointmentId) &&
+        isValidAppointment(incoming()) &&
+        incoming().patientId == existing().patientId &&
+        incoming().doctorId == existing().doctorId &&
+        incoming().consultationFeePkr == existing().consultationFeePkr &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'confirmationStatus',
+              'preferredDate',
+              'preferredSlot',
+              'scheduledStartIso',
+              'scheduledEndIso',
+              'notes',
+              'adminResolutionNote',
+              'updatedAt'
+            ])
+          ) ||
+          (
+            isAuthenticatedPatient() &&
+            isAccountActive(request.auth.uid) &&
+            existing().patientId == request.auth.uid &&
+            existing().status == 'upcoming' &&
+            (
+              (
+                (incoming().status == 'completed' || incoming().status == 'cancelled' || incoming().status == 'missed') &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              ) ||
+              (
+                incoming().status == 'upcoming' &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'preferredDate',
+                  'preferredSlot',
+                  'scheduledStartIso',
+                  'scheduledEndIso',
+                  'notes',
+                  'updatedAt'
+                ])
+              )
+            )
+          ) ||
+          (
+            isAuthenticatedPatient() &&
+            isAccountActive(request.auth.uid) &&
+            existing().doctorUid == request.auth.uid &&
+            existing().status == 'upcoming' &&
+            (incoming().status == 'completed' || incoming().status == 'cancelled' || incoming().status == 'missed') &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Video Consultation Sessions (Strictly isolated to owning patient, assigned doctor, and admins)
+    match /consultations/{appointmentId} {
+      allow get: if isValidId(appointmentId) && (
+        isAdmin() ||
+        (
+          isAuthenticatedPatient() && (
+            existing().patientId == request.auth.uid ||
+            existing().doctorUid == request.auth.uid
+          )
+        )
+      );
+      allow list: if isAdmin() || (
+        isAuthenticatedPatient() && (
+          existing().patientId == request.auth.uid ||
+          existing().doctorUid == request.auth.uid
+        )
+      );
+      allow create: if isValidId(appointmentId) &&
+        isAuthenticatedPatient() &&
+        isAccountActive(request.auth.uid) &&
+        hasValidParentAppointment(appointmentId) &&
+        parentAppointmentData(appointmentId).status == 'upcoming' &&
+        parentAppointmentData(appointmentId).isDemoProfile == false &&
+        parentAppointmentData(appointmentId).doctorUid is string &&
+        parentAppointmentData(appointmentId).doctorUid.size() >= 1 &&
+        isValidConsultationSession(incoming(), appointmentId) &&
+        incoming().patientId == parentAppointmentData(appointmentId).patientId &&
+        incoming().doctorUid == parentAppointmentData(appointmentId).doctorUid &&
+        (
+          request.auth.uid == incoming().patientId ||
+          request.auth.uid == incoming().doctorUid
+        ) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(appointmentId) &&
+        isValidConsultationSession(incoming(), appointmentId) &&
+        incoming().appointmentId == existing().appointmentId &&
+        incoming().patientId == existing().patientId &&
+        incoming().doctorUid == existing().doctorUid &&
+        incoming().consultationRoomId == existing().consultationRoomId &&
+        incoming().recordingEnabled == false &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isAuthenticatedPatient() &&
+            isAccountActive(request.auth.uid) &&
+            existing().patientId == request.auth.uid &&
+            existing().meetingStatus != 'ended' &&
+            incoming().meetingStatus != 'ended' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'patientJoined',
+              'patientJoinedAtMs',
+              'meetingStatus',
+              'updatedAt'
+            ])
+          ) ||
+          (
+            isAuthenticatedPatient() &&
+            isAccountActive(request.auth.uid) &&
+            existing().doctorUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'doctorJoined',
+              'doctorJoinedAtMs',
+              'patientJoined',
+              'meetingStatus',
+              'endedAtMs',
+              'endedByUid',
+              'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Managed Medical Specialties
+    match /specialties/{specialtyId} {
+      allow get, list: if true;
+      allow create: if isValidShortId(specialtyId) &&
+        isAdmin() &&
+        isValidSpecialty(incoming(), specialtyId) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidShortId(specialtyId) &&
+        isAdmin() &&
+        isValidSpecialty(incoming(), specialtyId) &&
+        incoming().id == existing().id &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidShortId(specialtyId) && isAdmin();
+    }
+
+    // Managed Cities
+    match /cities/{cityId} {
+      allow get, list: if true;
+      allow create: if isValidShortId(cityId) &&
+        isAdmin() &&
+        isValidCityRecord(incoming(), cityId) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidShortId(cityId) &&
+        isAdmin() &&
+        isValidCityRecord(incoming(), cityId) &&
+        incoming().id == existing().id &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidShortId(cityId) && isAdmin();
+    }
+
+    // Website Settings
+    match /siteSettings/{settingId} {
+      allow get, list: if true;
+      allow create, update: if isValidShortId(settingId) &&
+        isAdmin() &&
+        isValidWebsiteSettings(incoming(), settingId) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

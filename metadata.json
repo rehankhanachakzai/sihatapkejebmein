@@ -1,0 +1,6 @@
+{
+  "name": "Sihat Apke Jaib Me",
+  "description": "Healthcare Within Your Reach — Telemedicine platform connecting patients in Quetta and Chaman with medical specialists in English and Urdu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

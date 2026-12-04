@@ -1,0 +1,25 @@
+# Security Specification — Sihat Apke Jaib Me Admin & Clinical Operations
+
+## 1. Data Invariants
+1. **Strict Admin Boundary**: Only a verified bootstrapped administrator (`request.auth.token.email_verified == true && request.auth.token.email == 'rr08312008@gmail.com'`) or an explicitly promoted `/admins/{uid}` record can perform admin operations. Ordinary users cannot set `role: 'admin'` on `/users/{userId}` or create `/admins/{uid}` documents.
+2. **Application Lifecycle Integrity**: Every newly submitted `/doctorApplications/{applicationId}` document MUST originate from a verified caller (`applicantUid == request.auth.uid`), MUST start with `status == 'PENDING'`, and MUST have `credentialsReviewed == false`. Only an authenticated admin may transition status to `APPROVED` (with `credentialsReviewed == true`) or `REJECTED` (with a non-empty `rejectionReason`).
+3. **Document & PII Isolation**: Applicant CNICs, degree metadata, PMDC registration IDs, emails, and phone numbers in `/doctorApplications` and `/users` MUST NOT be publicly readable (`allow get/list` restricted to owner or admin). Public `/doctors` records expose only directory display fields.
+4. **Doctor Directory Control**: Public users may read only active `/doctors` profiles (`isActive == true`). Admins can read, edit fees/specialties/cities, activate/deactivate, or publish approved doctors.
+5. **Appointment Isolation**: Top-level `/appointments/{appointmentId}` documents are readable only by the owning patient (`patientId == request.auth.uid`), the assigned doctor (`doctorUid == request.auth.uid`), or an admin. Patients cannot mutate `consultationFeePkr` or `patientId`; admins may cancel or resolve booking issues with an audit note.
+6. **Consultation Room Isolation & Zero Recording**: `/consultations/{appointmentId}` documents are readable and writable only by the parent appointment's owning patient (`patientId == request.auth.uid`), assigned doctor (`doctorUid == request.auth.uid`), or admins, with `recordingEnabled == false` enforced in Firestore rules and server-derived HMAC/JWT rooms from `/api/consultations/authorize`.
+7. **Zero Passwords or Secrets in Firestore**: Passwords, private API keys, and server signing secrets are never persisted to Firestore or client source files.
+
+## 2. The "Dirty Dozen" Adversarial Payloads
+1. **Self-Admin Profile Escalation (`/users/{uid}` create)**: Patient attempts `{ uid, displayName: "Attacker", role: "admin", accountStatus: "active", ... }` -> **REJECTED** (`role` must be `'patient'`).
+2. **Role Mutation on Profile Update (`/users/{uid}` update)**: Authenticated patient attempts `affectedKeys` containing `role: "admin"` or `accountStatus: "active"` -> **REJECTED** (owner update allowlist excludes `role` and `accountStatus`).
+3. **Direct `/admins/{uid}` Forgery**: Authenticated patient or doctor creates `/admins/{uid}` -> **REJECTED** (only bootstrapped or existing admin can write `/admins`).
+4. **Unverified Email Admin Spoof**: Attacker signs in with matching admin email where `token.email_verified == false` -> **REJECTED** (`isEmailVerified()` fails).
+5. **Self-Approved Doctor Application (`/doctorApplications/{id}` create)**: Applicant submits `{ ..., status: "APPROVED", credentialsReviewed: true }` -> **REJECTED** (`create` requires `status == 'PENDING'` and `credentialsReviewed == false`).
+6. **Approval Without Credential Review**: Admin attempts to approve `/doctorApplications/{id}` with `status: "APPROVED"` and `credentialsReviewed: false` -> **REJECTED** (rule enforces `credentialsReviewed == true` on approval).
+7. **Rejection Without Reason**: Admin attempts to reject `/doctorApplications/{id}` with `status: "REJECTED"` and empty `rejectionReason: ""` -> **REJECTED** (rule enforces `rejectionReason.size() >= 3`).
+8. **Public Scraping of Doctor Applications (`/doctorApplications` list)**: Unauthenticated or ordinary patient queries `/doctorApplications` -> **REJECTED** (`list` restricted to `applicantUid == request.auth.uid` or `isAdmin()`).
+9. **Public Scraping of Patient Directory (`/users` list)**: Non-admin user attempts `getDocs(collection(db, 'users'))` -> **REJECTED** (`list` requires `isAdmin()`).
+10. **Appointment Hijack (`/appointments/{id}` create)**: Patient A creates appointment with `patientId: "patient-B"` -> **REJECTED** (`patientId == request.auth.uid`).
+11. **Doctor Directory Tampering (`/doctors/{id}` update)**: Non-admin doctor attempts to change `isVerifiedByAdmin: true` or `consultationFeePkr: 999999` or edit another doctor's profile -> **REJECTED**.
+12. **Cross-Patient Consultation Room Intrusion (`/consultations/{id}` & `/api/consultations/authorize`)**: Patient B attempts to read Patient A's `/consultations/{id}` or authorize Patient A's `appointmentId` -> **REJECTED** (`PERMISSION_DENIED` in Firestore & `403 Forbidden` on `/api/consultations/authorize`), and `recordingEnabled: true` -> **REJECTED**.
+13. **Shadow Ghost Field Injection**: User injects `{ ..., isApprovedBypass: true }` or 1.5KB junk document ID into any collection -> **REJECTED** (`keys().hasOnly(...)` and `isValidId()` reject shadow fields and oversized IDs).

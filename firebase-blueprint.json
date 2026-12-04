@@ -1,0 +1,355 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized administrator registry document created only by bootstrapped or existing admins.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "grantedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "grantedBy", "isActive", "createdAt"]
+    },
+    "PatientProfile": {
+      "title": "PatientProfile",
+      "description": "Authenticated user account preferences and administrative status without sensitive medical histories.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "preferredCity": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "preferredLanguage": { "type": "string", "enum": ["en", "ur"] },
+        "role": { "type": "string", "enum": ["patient", "doctor"] },
+        "accountStatus": { "type": "string", "enum": ["active", "deactivated"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "preferredCity",
+        "preferredLanguage",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DoctorApplication": {
+      "title": "DoctorApplication",
+      "description": "Doctor onboarding application submitted via Join as a Doctor with credential metadata protected from public reads.",
+      "type": "object",
+      "properties": {
+        "applicantUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 7, "maxLength": 32 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "cityId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "specialtyId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "qualifications": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "university": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "graduationYear": { "type": "number" },
+        "experience": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "pmdcNumber": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "submittedDocuments": { "type": "array" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "credentialsReviewed": { "type": "boolean" },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "reviewedAtIso": { "type": "string", "maxLength": 40 },
+        "publishedDoctorId": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "applicantUid",
+        "fullName",
+        "phone",
+        "email",
+        "cityId",
+        "specialtyId",
+        "qualifications",
+        "university",
+        "graduationYear",
+        "experience",
+        "pmdcNumber",
+        "submittedDocuments",
+        "status",
+        "credentialsReviewed",
+        "rejectionReason",
+        "reviewedBy",
+        "reviewedAtIso",
+        "publishedDoctorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DoctorDirectoryProfile": {
+      "title": "DoctorDirectoryProfile",
+      "description": "Admin-approved public doctor listing without raw applicant CNIC/degree files or private contact details.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "applicationId": { "type": "string", "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "nameEn": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "nameUr": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "specialtyId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cityId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "qualifications": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "experience": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "languagesEn": { "type": "array" },
+        "languagesUr": { "type": "array" },
+        "availabilityEn": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "availabilityUr": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "bioEn": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "bioUr": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "consultationFeePkr": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "isVerifiedByAdmin": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "applicationId",
+        "ownerUid",
+        "nameEn",
+        "nameUr",
+        "specialtyId",
+        "cityId",
+        "qualifications",
+        "experience",
+        "languagesEn",
+        "languagesUr",
+        "availabilityEn",
+        "availabilityUr",
+        "bioEn",
+        "bioUr",
+        "consultationFeePkr",
+        "isActive",
+        "isVerifiedByAdmin",
+        "isDemo",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppointmentRecord": {
+      "title": "AppointmentRecord",
+      "description": "Patient upcoming session or historical appointment record managed by owning patient, assigned doctor, or admin.",
+      "type": "object",
+      "properties": {
+        "patientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientName": { "type": "string", "maxLength": 100 },
+        "patientContact": { "type": "string", "maxLength": 120 },
+        "doctorId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "doctorUid": { "type": "string", "maxLength": 128 },
+        "doctorNameEn": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "doctorNameUr": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "specialtyId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "city": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "preferredDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "preferredSlot": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "scheduledStartIso": { "type": "string", "maxLength": 40 },
+        "scheduledEndIso": { "type": "string", "maxLength": 40 },
+        "confirmationStatus": { "type": "string", "enum": ["confirmed", "pending"] },
+        "consultationRoomId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "consultationFeePkr": { "type": "number" },
+        "status": { "type": "string", "enum": ["upcoming", "completed", "cancelled", "missed"] },
+        "isDemoProfile": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 240 },
+        "adminResolutionNote": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "patientId",
+        "doctorId",
+        "doctorNameEn",
+        "doctorNameUr",
+        "specialtyId",
+        "city",
+        "preferredDate",
+        "preferredSlot",
+        "consultationFeePkr",
+        "status",
+        "isDemoProfile",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ConsultationSession": {
+      "title": "ConsultationSession",
+      "description": "Live consultation presence and waiting-screen state strictly restricted to the owning patient, assigned doctor, and admins with recording disabled by default.",
+      "type": "object",
+      "properties": {
+        "appointmentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "doctorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "consultationRoomId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "meetingStatus": {
+          "type": "string",
+          "enum": ["not_started", "waiting_for_doctor", "waiting_for_patient", "in_progress", "ended"]
+        },
+        "patientJoined": { "type": "boolean" },
+        "doctorJoined": { "type": "boolean" },
+        "patientJoinedAtMs": { "type": "number" },
+        "doctorJoinedAtMs": { "type": "number" },
+        "endedAtMs": { "type": "number" },
+        "endedByUid": { "type": "string", "maxLength": 128 },
+        "recordingEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "appointmentId",
+        "patientId",
+        "doctorUid",
+        "consultationRoomId",
+        "meetingStatus",
+        "patientJoined",
+        "doctorJoined",
+        "recordingEnabled",
+        "updatedAt"
+      ]
+    },
+    "SavedDoctorRecord": {
+      "title": "SavedDoctorRecord",
+      "description": "A doctor profile bookmarked by the authenticated patient.",
+      "type": "object",
+      "properties": {
+        "patientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "doctorId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "doctorNameEn": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "doctorNameUr": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "specialtyId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "city": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "consultationFeePkr": { "type": "number" },
+        "savedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "patientId",
+        "doctorId",
+        "doctorNameEn",
+        "doctorNameUr",
+        "specialtyId",
+        "city",
+        "consultationFeePkr",
+        "savedAt"
+      ]
+    },
+    "SpecialtyRecord": {
+      "title": "SpecialtyRecord",
+      "description": "Managed medical specialty catalog entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nameEn": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "nameUr": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "focusEn": { "type": "string", "minLength": 2, "maxLength": 220 },
+        "focusUr": { "type": "string", "minLength": 2, "maxLength": 220 },
+        "category": { "type": "string", "enum": ["primary", "medical", "surgical", "mental-sensory"] },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "nameEn", "nameUr", "focusEn", "focusUr", "category", "isActive", "updatedAt"]
+    },
+    "CityRecord": {
+      "title": "CityRecord",
+      "description": "Managed regional service hub entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nameEn": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "nameUr": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "province": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "nameEn", "nameUr", "province", "isActive", "updatedAt"]
+    },
+    "WebsiteSettingsRecord": {
+      "title": "WebsiteSettingsRecord",
+      "description": "Website configuration and regional support phone settings managed by admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "siteNameEn": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "siteNameUr": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "taglineEn": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "taglineUr": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "maintenanceBannerEnabled": { "type": "boolean" },
+        "maintenanceBannerEn": { "type": "string", "maxLength": 240 },
+        "maintenanceBannerUr": { "type": "string", "maxLength": 240 },
+        "supportPhoneRehan": { "type": "string", "minLength": 7, "maxLength": 32 },
+        "supportPhoneHaider": { "type": "string", "minLength": 7, "maxLength": 32 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "siteNameEn",
+        "siteNameUr",
+        "taglineEn",
+        "taglineUr",
+        "maintenanceBannerEnabled",
+        "maintenanceBannerEn",
+        "maintenanceBannerUr",
+        "supportPhoneRehan",
+        "supportPhoneHaider",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Authorized admin records readable by signed-in self or admins and writable only by admins."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/PatientProfile" },
+      "description": "Patient/doctor account profiles owned by userId or managed by admins."
+    },
+    "/users/{userId}/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/AppointmentRecord" },
+      "description": "Legacy patient subcollection appointments preserved with strict owner rules."
+    },
+    "/users/{userId}/savedDoctors/{doctorId}": {
+      "schema": { "$ref": "#/entities/SavedDoctorRecord" },
+      "description": "Saved doctor bookmarks owned strictly by userId."
+    },
+    "/doctorApplications/{applicationId}": {
+      "schema": { "$ref": "#/entities/DoctorApplication" },
+      "description": "Confidential doctor onboarding applications accessible only to submitting applicant and admins."
+    },
+    "/doctors/{doctorId}": {
+      "schema": { "$ref": "#/entities/DoctorDirectoryProfile" },
+      "description": "Approved doctor profiles visible to public directory when active and editable by admins."
+    },
+    "/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/AppointmentRecord" },
+      "description": "Top-level appointments collection accessible to owning patient, assigned doctor, and admins."
+    },
+    "/consultations/{appointmentId}": {
+      "schema": { "$ref": "#/entities/ConsultationSession" },
+      "description": "Consultation room presence and lifecycle state keyed by appointmentId, restricted to owning patient, assigned doctor, and admins."
+    },
+    "/specialties/{specialtyId}": {
+      "schema": { "$ref": "#/entities/SpecialtyRecord" },
+      "description": "Medical specialties managed by admins."
+    },
+    "/cities/{cityId}": {
+      "schema": { "$ref": "#/entities/CityRecord" },
+      "description": "Supported regional cities managed by admins."
+    },
+    "/siteSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/WebsiteSettingsRecord" },
+      "description": "Public website settings writable only by admins."
+    }
+  }
+}
